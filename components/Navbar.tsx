@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Package2,
   Box,
@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SessionPayload } from "@/lib/session";
-import { toast } from "sonner";
 
 const allNav = [
   { href: "/", label: "Dashboard", short: "Home", icon: LayoutDashboard },
@@ -56,13 +55,11 @@ export default function Navbar({
   session: SessionPayload | null;
 }) {
   const path = usePathname();
-  const router = useRouter();
 
+  // The shared hackerfab login ends the session in every app, then shows its login page
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    toast.success("Signed out");
-    router.push("/login");
-    router.refresh();
+    window.location.assign(`${process.env.NEXT_PUBLIC_HF_AUTH_ORIGIN ?? "https://auth.hackerfabiitb.org"}/logout`);
   };
 
   return (

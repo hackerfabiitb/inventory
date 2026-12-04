@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { decryptToken, SESSION_COOKIE } from "@/lib/session";
+import { loginUrl, readAuth, SESSION_COOKIE } from "@/lib/session";
 
-const PUBLIC_PATHS = ["/login", "/setup"];
+// Logging in happens at auth.hackerfabiitb.org (the shared hackerfab login);
+// this app's old /login and /setup pages just send people there.
+const OLD_LOGIN_PATHS = ["/login", "/setup"];
 
 export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
@@ -10,25 +12,20 @@ export async function proxy(req: NextRequest) {
   // Let API routes handle their own auth
   if (path.startsWith("/api/")) return NextResponse.next();
 
-  const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));
+  const auth = await readAuth(req.cookies.get(SESSION_COOKIE)?.value);
+  const home = new URL("/", req.url).toString();
 
-  const token = req.cookies.get(SESSION_COOKIE)?.value;
-  const session = await decryptToken(token);
-
-  // No session → redirect to login
-  if (!session && !isPublic) {
-    const loginUrl = new URL("/login", req.url);
-    loginUrl.searchParams.set("from", path);
-    return NextResponse.redirect(loginUrl);
+  if (OLD_LOGIN_PATHS.some((p) => path === p || path.startsWith(p + "/"))) {
+    return NextResponse.redirect(auth.kind === "ok" ? home : loginUrl(home, auth.kind === "no-access"));
   }
 
-  // Has session → don't stay on login/setup
-  if (session && isPublic) {
-    return NextResponse.redirect(new URL("/", req.url));
+  // Not logged in (or no inventory access) → the shared login, then back here
+  if (auth.kind !== "ok") {
+    return NextResponse.redirect(loginUrl(req.nextUrl.href, auth.kind === "no-access"));
   }
 
   // Admin-only route guard
-  if (session && path.startsWith("/admin") && !session.isAdmin) {
+  if (path.startsWith("/admin") && !auth.session.isAdmin) {
     return NextResponse.redirect(new URL("/", req.url));
   }
 

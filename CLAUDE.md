@@ -31,7 +31,7 @@ Supporting files:
 
 - `lib/redis.ts` — Upstash client (lazy singleton behind a Proxy) and **all**
   Redis key helpers. Never hand-write a key string; add a helper here.
-- `lib/session.ts` — cookie signing/decryption, `createSession`, `getSession`.
+- `lib/session.ts` — reads the shared login's `hf_auth` cookie: `getSession`.
 - `lib/types.ts` — the entity types.
 - `proxy.ts` — request middleware (Next 16 renamed `middleware.ts` to this).
 - `components/ui/*` — shadcn primitives. Don't hand-edit; use
@@ -105,57 +105,59 @@ to it. Inspect data through the Upstash dashboard's Data Browser or CLI tab.
 
 ## Auth
 
-Password auth with bcrypt hashes in Redis. Sessions are signed cookies; there is
-no server-side session store.
+Since 2026-12-05, logging in is the **shared hackerfab login** at
+auth.hackerfabiitb.org (served by the finances app, repo hackerfabiitb/finances).
+Accounts and passwords live there, in its D1 database, with a role per app;
+manage them with `npm run users` in that repo. This app has no login of its own.
 
-Flow: `POST /api/auth/login` verifies the hash, builds a `SessionPayload`, calls
-`createSession` which sets the cookie. `proxy.ts` decrypts it on every non-API
-request and redirects.
+The auth host sets `hf_auth` on `.hackerfabiitb.org`: an ES256 JWT with `sub`
+(username), `name` (display name) and `roles.inventory` (`admin` | `user`; absent
+means no access). `lib/session.ts` verifies it with the public key from
+`HF_AUTH_PUBLIC_JWK` (optional; otherwise fetched from
+auth.hackerfabiitb.org/.well-known/jwks.json) and maps it to the same
+`SessionPayload` as before (`userId` = username, `name` = display name, which is
+what `performedBy` records).
 
 `proxy.ts` rules, in order:
 
-1. `/api/*` — passes through untouched. **API routes must check auth
-   themselves.** Every one of them does `getSession()` + an `isAdmin` check where
-   needed; new routes must too.
-2. No session, non-public path → `/login?from=<path>`
-3. Has session, on `/login` or `/setup` → `/`
-4. Has session, path starts with `/admin`, not admin → `/`
+1. `/api/*` passes through untouched. **API routes must check auth themselves**
+   with `getSession()` (+ `isAdmin` where needed).
+2. `/login`, `/setup` (old links) go to the shared login.
+3. No valid `hf_auth` → `https://auth.hackerfabiitb.org/login?next=<this URL>`;
+   valid but no inventory role → the same with `&error=no-access`.
+4. `/admin*` and not admin → `/`.
 
-Rule 4 redirects silently, so a non-admin hitting `/admin/users` sees the
-dashboard and assumes the page doesn't exist. Worth surfacing an error.
+Logout goes to auth.hackerfabiitb.org/logout, which ends the login in every app.
+The token lasts 12 hours, so a role change reaches this app within 12 hours (or
+at once, if the person logs out and in).
 
-**Permissions are two-tier.** Every logged-in user can do everything with
-inventory: add, edit, check in/out, delete. `isAdmin` only gates user
-management (`/admin/*` and `/api/users`). There are no year levels or other
-roles — don't reintroduce per-user write gates without a club decision.
-
-**`isAdmin` lives in the signed cookie.** Changing it in Redis does nothing until
-the user logs out and back in. Remember this when debugging permissions.
-
-`/setup` is a one-time bootstrap that only runs when `users:all` is empty. It
-creates the first account as admin and logs it in. On a populated database it
-returns 403 forever — after that, `/admin/users` is the only way to create users.
+The Redis `user:*` records and `/admin/users` predate this and no longer control
+who can log in.
 
 ## Local setup
 
-The three secrets are stored as **Secret type** in Vercel, so
+The two secrets are stored as **Secret type** in Vercel, so
 `vercel env pull` writes `[SENSITIVE]` placeholders instead of real values. Get
 them from the Upstash dashboard's Connect panel instead.
 
-`.env.local` needs exactly three things:
+`.env.local` needs exactly two things:
 
 ```
 UPSTASH_REDIS_REST_URL=https://....upstash.io
 UPSTASH_REDIS_REST_TOKEN=...
-SESSION_SECRET=<any long random string locally>
 ```
+
+To log in locally, run the finances app too (`npm run preview` there, on
+localhost:8787) and add `HF_AUTH_ORIGIN=http://localhost:8787` and
+`NEXT_PUBLIC_HF_AUTH_ORIGIN=http://localhost:8787` here: cookies ignore the port,
+so its `hf_auth` on localhost reaches this app.
 
 Then `npm install && npm run dev`. Env files are read only at startup — restart
 fully after editing.
 
 Prefer a personal Upstash database over production credentials. Production is
 shared, deletions are permanent, and test transactions pollute the real audit
-log. A free-tier database gives you an empty store where `/setup` works.
+log. A free-tier database gives you an empty store.
 
 `npm run build` type-checks the whole project and catches server/client
 component mistakes that `dev` tolerates. Run it before pushing.
