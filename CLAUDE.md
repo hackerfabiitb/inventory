@@ -25,7 +25,6 @@ Screen names in the UI do not always match folder names:
 | Components   | `app/components/`   | `/api/components`   |
 | Boxes        | `app/boxes/`        | `/api/boxes`        |
 | Categories   | `app/categories/`   | `/api/categories`   |
-| User admin   | `app/admin/users/`  | `/api/users`        |
 
 Supporting files:
 
@@ -125,14 +124,14 @@ what `performedBy` records).
 2. `/login`, `/setup` (old links) go to the shared login.
 3. No valid `hf_auth` → `https://auth.hackerfabiitb.org/login?next=<this URL>`;
    valid but no inventory role → the same with `&error=no-access`.
-4. `/admin*` and not admin → `/`.
 
 Logout goes to auth.hackerfabiitb.org/logout, which ends the login in every app.
 The token lasts 12 hours, so a role change reaches this app within 12 hours (or
 at once, if the person logs out and in).
 
-The Redis `user:*` records and `/admin/users` predate this and no longer control
-who can log in.
+Accounts are not managed here: the user admin page (`/admin/users`, `/api/users`)
+was removed on 2026-12-05. The Redis `user:*` records are leftovers and unused.
+`isAdmin` (inventory role "admin") currently gates nothing.
 
 ## Local setup
 
@@ -161,20 +160,6 @@ log. A free-tier database gives you an empty store.
 
 `npm run build` type-checks the whole project and catches server/client
 component mistakes that `dev` tolerates. Run it before pushing.
-
-## Known gaps
-
-Roughly in order of how much pain they cause:
-
-- **No `PATCH /api/users/[id]`.** No way to reset a password, rename a user, or
-  grant admin after creation. The only recourse is delete-and-recreate, which
-  breaks audit-log references, or hand-editing Redis.
-- **No nav link to `/admin/users`.** Admins have to know the URL exists.
-- **No last-admin protection.** Self-delete is blocked, but two admins can
-  delete each other and lock everyone out of user management.
-- **Password length is validated client-side only.** Neither `/api/users` nor
-  `/api/auth/setup` checks it server-side.
-- **No rate limiting on login.** A Redis counter with a TTL would be a few lines.
 
 ## Conventions
 

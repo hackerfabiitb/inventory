@@ -24,11 +24,6 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(loginUrl(req.nextUrl.href, auth.kind === "no-access"));
   }
 
-  // Admin-only route guard
-  if (path.startsWith("/admin") && !auth.session.isAdmin) {
-    return NextResponse.redirect(new URL("/", req.url));
-  }
-
   return NextResponse.next();
 }
 

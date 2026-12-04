@@ -9,7 +9,6 @@ import {
   Download,
   Tag,
   ArrowLeftRight,
-  Users,
   LogOut,
   ShieldCheck,
 } from "lucide-react";
@@ -95,20 +94,6 @@ export default function Navbar({
                     {label}
                   </Link>
                 ))}
-                {session?.isAdmin && (
-                  <Link
-                    href="/admin/users"
-                    className={cn(
-                      "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-                      path.startsWith("/admin")
-                        ? "bg-indigo-50 text-indigo-700"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-800",
-                    )}
-                  >
-                    <Users className="w-4 h-4" />
-                    Users
-                  </Link>
-                )}
               </nav>
             </div>
             <div className="flex items-center gap-2">
