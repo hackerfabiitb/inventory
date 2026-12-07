@@ -8,7 +8,7 @@ import { getSession } from "@/lib/session";
 const geist = Geist({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Hackerfab IITB Inventory",
+  title: "Inventory - HackerFab IITB",
   description: "Team inventory management system",
 };
 
